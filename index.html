@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Untitled</title>
+    <link rel="stylesheet" href="./style.css">
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AsiaYo 智能旅遊顧問</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- PapaParse CSV 解析庫 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    
+    <style>
+        :root {
+            --ay-bg-light: #F0FDFF;
+            --ay-bg-dark: #024972;
+            --ay-brand-blue: #37BEE2;
+            --ay-brand-yellow: #FABE00;
+            --ay-text-gray: #666666;
+            --ay-text-dark: #333333;
+            --ay-accent-orange: #F4511E;
+            --ay-accent-red: #C8102E;
+        }
+
+        body { background-color: var(--ay-bg-light); color: var(--ay-text-dark); font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; }
+        
+        /* 商品卡片 UI */
+        .product-card { 
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); 
+            background: white; border-radius: 1.25rem; border: 1px solid #E0F7FA; 
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05);
+            will-change: transform, opacity;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            height: 100%;
+        }
+        .product-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.15);
+        }
+
+        .card-hidden { display: none !important; }
+
+        /* 對話容器排列 */
+        #chat-history {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            padding: 1.25rem;
+        }
+
+        .msg-bubble { 
+            position: relative; 
+            max-width: 85%; 
+            padding: 0.875rem 1.125rem; 
+            border-radius: 1.25rem; 
+            font-size: 0.875rem; 
+            line-height: 1.6; 
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+            word-wrap: break-word;
+        }
+        
+        /* 顧問訊息：靠左顯示 */
+        .msg-bot { 
+            background: #FFFFFF; 
+            color: var(--ay-text-dark); 
+            border: 1px solid #E0F2F1; 
+            align-self: flex-start; 
+            border-bottom-left-radius: 0.25rem; 
+        }
+        .msg-bot::after { 
+            content: ''; position: absolute; left: -8px; bottom: 0; width: 0; height: 0; 
+            border-right: 10px solid #FFFFFF; border-top: 10px solid transparent; 
+        }
+        
+        /* 用戶訊息：靠右顯示 */
+        .msg-user { 
+            background: var(--ay-brand-blue); 
+            color: white; 
+            align-self: flex-end; 
+            border-bottom-right-radius: 0.25rem; 
+        }
+        .msg-user::after { 
+            content: ''; position: absolute; right: -8px; bottom: 0; width: 0; height: 0; 
+            border-left: 10px solid var(--ay-brand-blue); border-top: 10px solid transparent; 
+        }
+
+        .btn-option { 
+            border: 2px solid var(--ay-brand-blue); color: var(--ay-brand-blue); 
+            background: white; border-radius: 9999px; padding: 0.4rem 1rem;
+            font-size: 0.75rem; font-weight: 700; transition: 0.2s;
+            white-space: nowrap; flex-shrink: 0;
+        }
+        .btn-option:hover { background: #E1F5FE; }
+        .btn-option.selected { background: var(--ay-brand-blue); color: white; }
+        
+        .btn-action-primary { background: var(--ay-brand-yellow); color: var(--ay-bg-dark); font-weight: 800; border-radius: 9999px; padding: 0.5rem 1.25rem; font-size: 0.75rem; white-space: nowrap; }
+        .btn-action-secondary { border: 1px solid #ddd; color: #666; font-weight: 700; border-radius: 9999px; padding: 0.5rem 1rem; font-size: 0.75rem; white-space: nowrap; }
+
+        .options-scroll-container { display: flex; flex-direction: column; gap: 0.75rem; overflow-x: hidden; padding-bottom: 8px; }
+        .group-row { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 4px; }
+        .group-row::-webkit-scrollbar { display: none; }
+
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid var(--ay-brand-blue); border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* 優惠券置頂樣式 */
+        #pinned-coupon {
+            transition: max-height 0.3s ease-out, padding 0.3s ease;
+            max-height: 50px;
+            overflow: hidden;
+            background: #FFF9C4;
+            border-bottom: 1px solid #FDD835;
+        }
+        #pinned-coupon.expanded {
+            max-height: 200px;
+        }
+
+        /* 優惠券彈窗專屬樣式 */
+        #coupon-modal { transition: opacity 0.3s ease; }
+        #coupon-canvas { width: 80px; height: 80px; margin: 0 auto 1.5rem; }
+        .coupon-code-box { border: 2px dashed #B2EBF2; background-color: #F0FDFF; border-radius: 0.75rem; padding: 1.25rem; margin-bottom: 1.5rem; }
+        .btn-claim { background-color: #37BEE2; color: white; width: 100%; padding: 0.875rem; border-radius: 9999px; font-weight: bold; font-size: 1rem; transition: 0.2s; cursor: pointer; }
+    </style>
+</head>
+<body class="h-screen flex lg:flex-row flex-col overflow-hidden">
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="p-4 lg:px-8 lg:py-5 flex items-center justify-between bg-white border-b border-cyan-50">
+            <img src="https://asiayo.com/zh-tw/lib/img/logo/logo-slogan_color-horizontal.svg" alt="AsiaYo" class="h-8 lg:h-9">
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-4 lg:p-6" id="scroll-container">
+            <div id="loading-overlay" class="flex flex-col items-center justify-center py-20">
+                <div class="loader mb-4"></div>
+                <p class="text-gray-500 animate-pulse font-bold text-sm">正在同步最新行程數據...</p>
+            </div>
+
+            <div id="view-list" class="space-y-10 hidden">
+                <div id="product-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-full mx-auto"></div>
+                
+                <div id="result-counter-bar" class="bg-white border border-cyan-100 rounded-xl p-6 text-center shadow-sm max-w-full mx-auto">
+                    <span class="text-[#024972] font-medium text-lg">符合您的個人偏好，共有 </span>
+                    <span id="active-count" class="text-4xl font-black text-[#37BEE2] mx-2">0</span>
+                    <span class="text-[#024972] font-medium text-lg"> 件精選行程</span>
+                </div>
+
+                <!-- AsiaYo 品牌價值區塊 -->
+                <section class="mt-16 py-12 border-t border-gray-100">
+                    <h2 class="text-xl lg:text-2xl font-black text-center mb-10 text-[#024972]">AsiaYo 如何幫助 100 萬旅客完成旅行？</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 px-4">
+                        <div class="flex flex-col items-center text-center">
+                            <div class="w-16 h-16 rounded-full bg-cyan-100 flex items-center justify-center mb-5 shadow-inner">
+                                <span class="text-2xl">📋</span>
+                            </div>
+                            <h4 class="font-black text-[#024972] text-lg mb-3">免費最多項</h4>
+                            <p class="text-xs text-gray-500 leading-relaxed font-medium">免手續費、免訂房服務費，還有免費取消方案。選擇指定住宿更享免清潔費</p>
+                        </div>
+                        <div class="flex flex-col items-center text-center">
+                            <div class="w-16 h-16 rounded-full bg-yellow-100 flex items-center justify-center mb-5 shadow-inner">
+                                <span class="text-2xl">🏠</span>
+                            </div>
+                            <h4 class="font-black text-[#024972] text-lg mb-3">一站式旅遊服務</h4>
+                            <p class="text-xs text-gray-500 leading-relaxed font-medium">一次搞定郵輪、跟團、高鐵、一日遊，省時又省錢！</p>
+                        </div>
+                        <div class="flex flex-col items-center text-center">
+                            <div class="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mb-5 shadow-inner">
+                                <span class="text-2xl">📱</span>
+                            </div>
+                            <h4 class="font-black text-[#024972] text-lg mb-3">手機 APP 隨時出發</h4>
+                            <p class="text-xs text-gray-500 leading-relaxed font-medium">手機在手隨時能訂，美好假期一手掌握</p>
+                        </div>
+                        <div class="flex flex-col items-center text-center">
+                            <div class="w-16 h-16 rounded-full bg-orange-100 flex items-center justify-center mb-5 shadow-inner">
+                                <span class="text-2xl">🎧</span>
+                            </div>
+                            <h4 class="font-black text-[#024972] text-lg mb-3">專業顧問服務</h4>
+                            <p class="text-xs text-gray-500 leading-relaxed font-medium">真人客服解決行程前後疑問，提供最精確的客製化建議</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- LINE 社群邀請區塊 -->
+                <div class="mt-8 mb-12 flex justify-center px-4">
+                    <div class="w-full max-w-xl bg-white p-4 rounded-2xl border border-green-100 flex flex-col sm:flex-row items-center justify-between shadow-sm gap-4">
+                        <div class="flex items-center gap-4">
+                            <div class="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center border border-green-100">
+                                <span class="text-xl">💬</span>
+                            </div>
+                            <div>
+                                <h5 class="font-black text-sm text-[#024972]">加入 LINE 旅遊社群</h5>
+                                <p class="text-[10px] text-gray-400 font-medium">一手掌握隱藏折扣與真實團友心得！</p>
+                            </div>
+                        </div>
+                        <button class="bg-[#00B900] text-white text-[11px] font-black px-5 py-2 rounded-full active:scale-95 transition whitespace-nowrap">
+                            立即加入
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 對話欄 -->
+    <aside id="chat-sidebar" class="w-full lg:w-[380px] flex flex-col z-50 shadow-2xl bg-white border-l border-gray-100">
+        <div class="p-6 bg-[#024972] text-white">
+            <h2 class="text-lg lg:text-xl font-black mb-1">AsiaYo 智能顧問</h2>
+            <p class="text-[11px] opacity-80 font-medium tracking-wide">一步步為您鎖定理想旅程</p>
+        </div>
+
+        <!-- 折扣碼置頂顯示區 -->
+        <div id="pinned-coupon" class="hidden cursor-pointer" onclick="togglePinnedCoupon()">
+            <div class="p-3 flex items-center justify-between">
+                <span class="text-[12px] font-bold text-[#827717]">🎁 已領取優惠券：AY2025</span>
+                <span id="pinned-toggle-icon" class="text-gray-400 text-xs transition-transform">▼</span>
+            </div>
+            <div class="px-3 pb-4">
+                <div class="bg-white/60 p-3 rounded-xl border border-yellow-200/50 flex flex-col gap-2">
+                    <p class="text-[11px] text-gray-500 font-medium">您的跟團限定折扣碼，現折 $500：</p>
+                    <div class="flex items-center justify-between">
+                        <span class="text-lg font-black text-[#37BEE2] tracking-widest">AY2025</span>
+                        <button onclick="event.stopPropagation(); copyCoupon();" class="text-[10px] bg-[#37BEE2] text-white px-3 py-1 rounded-full font-bold">再次複製</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex-1 overflow-hidden flex flex-col relative bg-gray-50/50">
+            <div id="chat-history" class="flex-1 overflow-y-auto"></div>
+        </div>
+        
+        <div class="p-4 lg:p-6 bg-white border-t border-gray-100">
+            <div id="option-search-container" class="mb-3 hidden">
+                <div class="relative">
+                    <input type="text" id="option-search-input" placeholder="搜尋特定行程..." class="w-full pl-8 pr-4 py-1.5 text-xs border border-gray-200 rounded-full focus:outline-none">
+                    <span class="absolute left-3 top-1.5 text-gray-400 text-xs">🔍</span>
+                </div>
+            </div>
+            <div id="chat-options-scroll" class="options-scroll-container">
+                <div id="chat-options-groups" class="flex flex-col gap-4"></div>
+            </div>
+            
+            <div id="chat-actions" class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-50 pt-3">
+                <div id="back-action-container" class="flex gap-2"></div>
+                <div id="confirm-action-container" class="flex-1 text-center"></div>
+                <button onclick="resetFilters()" class="btn-action-secondary flex items-center gap-1 text-[10px]">🔄 重新開始</button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 優惠券彈窗 -->
+    <div id="coupon-modal" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 hidden px-4">
+        <div class="bg-white rounded-[2rem] p-8 lg:p-10 max-w-sm w-full text-center shadow-2xl relative">
+            <button onclick="closeModal()" class="absolute top-6 right-6 text-gray-400 text-xl font-light hover:text-gray-600 transition">✕</button>
+            <canvas id="coupon-canvas"></canvas>
+            <h3 class="text-2xl font-black text-[#024972] mb-3">專屬驚喜優惠！</h3>
+            <p class="text-gray-500 text-[0.875rem] mb-6">送您一張跟團限定折扣碼，現折 $500！</p>
+            <div class="coupon-code-box"><span id="coupon-text" class="text-3xl font-black text-[#37BEE2] tracking-[0.2em]">AY2025</span></div>
+            <button onclick="copyCoupon()" class="btn-claim active:scale-95 transition">複製折扣碼</button>
+            <button onclick="closeModal()" class="mt-6 text-[0.875rem] text-gray-400 underline hover:text-gray-600">稍後再說</button>
+        </div>
+    </div>
+
+    <script>
+        const DOC_ID = "1sb3i1mLvz-rlOXLmOg06_I37entvFZ2-v__zrt65-Oc";
+        const PRODUCTS_URL = `https://docs.google.com/spreadsheets/d/${DOC_ID}/export?format=csv&gid=1875340090`;
+        const QUESTIONS_URL = `https://docs.google.com/spreadsheets/d/${DOC_ID}/export?format=csv&gid=1589012126`;
+
+        const FIELD_LABELS = {
+            "destination": "我想探索的城市...", "price": "我的預算要控制在...", "isFormed": "我只想看已經成團的行程",
+            "month": "我想安排假期在....", "airline": "我偏好的航空公司...", "from": "我從哪裡出發",
+            "country": "我想去的國家", "duration": "我的行程安排天數", "theme": "請推薦我熱賣行程"
+        };
+
+        const rawMapping = {
+            "日本": "東京|四國|東北|北陸|關西|北海道|沖繩|九州",
+            "韓國": "首爾|濟州|釜山",
+            "泰國": "曼谷|芭達雅|泰北|清邁",
+            "越南": "河內|峴港|芽莊|富國島",
+            "馬來西亞": "吉隆坡|檳城|新馬",
+            "新加坡": "新加坡", "印尼": "雅加達", "柬埔寨": "柬埔寨|吳哥窟",
+            "歐洲": "荷比盧|法國|德國|瑞士|英國|義大利|冰島|奧地利|克羅埃西亞|挪威|捷克|波羅的海|西葡|希臘|土耳其|荷比法|德瑞",
+            "中西亞北非": "杜拜|印度|伊朗|埃及|摩洛哥",
+            "澳洲": "墨爾本|黃金海岸|東澳|雪梨|柏斯",
+            "紐西蘭": "北島|南島|紐西蘭",
+            "北美": "加拿大|舊金山|洛杉磯|紐約|華盛頓|阿拉斯加",
+            "南美": "南美"
+        };
+
+        const DEST_TO_COUNTRY_MAP = {};
+        Object.entries(rawMapping).forEach(([country, cities]) => { cities.split("|").forEach(city => { DEST_TO_COUNTRY_MAP[city.trim()] = country; }); });
+
+        const ALL_FIELDS = ["country", "destination", "month", "duration", "price", "airline", "from", "isFormed", "theme"];
+
+        let travelData = [];
+        let productNodes = {};
+        let questionFlow = {};
+        let questionOrder = []; 
+        let filters = {}; 
+        let historyStack = [];
+        let selectedValues = [];
+        let usedFields = new Set();
+        let currentStepKey = '';
+        let isCouponClaimed = false;
+
+        const SPLIT_REGEX = /[|．/]/;
+
+        function parseCSV(url) {
+            return new Promise((resolve, reject) => { Papa.parse(url, { download: true, header: true, skipEmptyLines: true, complete: (res) => resolve(res.data), error: (err) => reject(err) }); });
+        }
+
+        async function init() {
+            try {
+                const [pRows, qRows] = await Promise.all([ parseCSV(PRODUCTS_URL), parseCSV(QUESTIONS_URL) ]);
+                const cleanRows = (rows) => rows.map(r => { const obj = {}; Object.keys(r).forEach(k => obj[k.trim()] = r[k]); return obj; });
+                const pData = cleanRows(pRows); const qData = cleanRows(qRows);
+
+                travelData = pData.slice(1).filter(r => (r["產品名稱"] || "").trim() !== "").map(row => {
+                    const parseField = (val) => (!val ? [] : String(val).split(/[，,．.|/]/).map(v => v.trim()).filter(v => v));
+                    const parseNumField = (val) => { if (!val) return []; return String(val).split(SPLIT_REGEX).map(v => parseInt(String(v).replace(/[^\d]/g, ""))).filter(n => !isNaN(n)); };
+                    return {
+                        id: row["產品唯一識別碼"] || Math.random().toString(),
+                        name: row["產品名稱"], country: parseField(row["目的地"]), theme: parseField(row["策展主題"]), destination: parseField(row["行程"]), 
+                        duration: parseNumField(row["行程天數"]), price: parseNumField(row["每人價格區間"]),
+                        isFormed: String(row["已成團"]).toUpperCase() === "Y" || String(row["已成團"]).toLowerCase() === "true",
+                        month: row["出發月份"] ? String(row["出發月份"]).split(/[，,．.|/]/).map(m => m.replace(/\D/g, "")).filter(m => m) : [],
+                        airline: parseField(row["航空公司"]), url: row["商品網址"], img: row["產品圖片網址"], from: parseField(row["出發地"])
+                    };
+                });
+
+                qData.filter(r => r.stepKey && r.stepKey.trim() !== "").forEach(row => {
+                    questionFlow[row.stepKey] = { msg: row.message, field: row.field ? row.field.replace(/\s/g, "") : "", isMulti: row.isMulti === "Y", next: row.next, options: row.options ? row.options.split(",").map(p => { const [text, val] = p.split(":"); return { text: text.trim(), value: val ? val.trim() : text.trim() }; }) : null };
+                    questionOrder.push(row.stepKey);
+                });
+                onDataReady();
+            } catch (err) { console.error(err); }
+        }
+
+        function onDataReady() {
+            document.getElementById('loading-overlay').classList.add('hidden');
+            document.getElementById('view-list').classList.remove('hidden');
+            const grid = document.getElementById('product-grid'); const fragment = document.createDocumentFragment();
+            travelData.forEach(p => { const card = createCardNode(p); fragment.appendChild(card); productNodes[p.id] = card; });
+            grid.appendChild(fragment); updateWall(); startIntroduction();
+        }
+
+        function createCardNode(p) {
+            const div = document.createElement('a'); div.href = p.url; div.target = "_blank"; div.className = "product-card block";
+            const displayMonth = p.month.length > 0 ? p.month.join(',') + '月' : '不限';
+            div.innerHTML = `
+                <div class="relative aspect-[4/3] overflow-hidden">
+                    <img src="${p.img}" class="w-full h-full object-cover transition-transform duration-700 hover:scale-110" loading="lazy" onerror="this.src='https://placehold.co/600x400?text=AsiaYo'">
+                    ${p.isFormed ? '<span class="absolute top-4 left-4 bg-red-600 text-white text-[10px] font-black px-2.5 py-1 rounded-lg shadow-lg z-10 tracking-wider">已成團</span>' : ''}
+                    <div class="absolute bottom-0 left-0 right-0 h-1/2 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-5 flex items-end">
+                        <div class="flex flex-wrap gap-1.5">
+                             <span class="text-[10px] font-bold text-white bg-white/10 backdrop-blur-md px-2.5 py-0.5 rounded-full border border-white/20 tracking-wide">${p.country.join('/')}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="p-6 flex-1 flex flex-col">
+                    <div class="flex items-center gap-3 mb-3 text-[11px] font-bold text-gray-400 whitespace-nowrap overflow-hidden">
+                        <span class="flex items-center gap-1">🗓️ ${displayMonth}</span>
+                        <span class="w-1 h-1 bg-gray-200 rounded-full"></span>
+                        <span class="flex items-center gap-1">⏳ ${p.duration[0] || 0}天行程</span>
+                    </div>
+                    <h3 class="font-bold text-gray-800 text-[15px] h-11 line-clamp-2 mb-3 leading-snug flex-1">${p.name}</h3>
+                    <div class="mb-5 flex flex-nowrap items-center gap-x-3 text-[11px] text-gray-400 font-medium overflow-hidden">
+                        <span class="flex items-center gap-1 shrink-0">🛫 ${p.from[0] || '精選'}出發</span>
+                        <span class="w-[1px] h-3 bg-gray-100 shrink-0"></span>
+                        <span class="flex items-center gap-1 truncate">✈️ ${p.airline[0] || '精選航空'}</span>
+                    </div>
+                    <div class="pt-5 border-t border-gray-100 mt-auto flex items-end justify-end">
+                        <div class="text-right">
+                            <span class="text-[10px] font-bold text-gray-300 block mb-0.5">每人</span>
+                            <span class="text-2xl font-black text-[#F4511E] tracking-tighter leading-none">
+                                <small class="text-xs mr-0.5 font-bold">NT$</small>${(p.price[0] || 0).toLocaleString()}
+                            </span>
+                        </div>
+                    </div>
+                </div>`;
+            return div;
+        }
+
+        function startIntroduction() {
+            currentStepKey = 'intro_guide';
+            addMessage('bot', "您好！我是您的專屬 AsiaYo 顧問。請問您已經有預計出發的月份嗎？");
+            const introOptions = [{ text: "我已經劃好假啦～", value: "goto_row_2", field: "internal" }, { text: "還沒想法", value: "goto_row_3", field: "internal" }];
+            renderOptions('intro_guide', [{ category: "規劃起點", items: introOptions }]);
+        }
+
+        function handleIntroChoice(choice) { addMessage('user', choice.text); historyStack.push({ key: 'intro_guide', filters: JSON.parse(JSON.stringify(filters)) }); if (choice.value === "goto_row_2") runStep(questionOrder[0]); else runStep(questionOrder[1]); }
+
+        function runStep(key) {
+            currentStepKey = key; const step = questionFlow[key]; if (!step) return;
+            step.field.split(",").forEach(f => usedFields.add(f.trim()));
+            let groupedOptions = [];
+            if (!step.options) {
+                const fields = step.field.split(",").map(f => f.trim());
+                let activeCountries = [];
+                Object.values(filters).forEach(fList => fList.forEach(item => { if (item.field === "country") activeCountries.push(item.value); }));
+                fields.forEach(f => {
+                    const valMap = {};
+                    travelData.forEach(p => {
+                        const val = p[f];
+                        const processVal = (v) => { if (!v) return; if (f === "destination" && activeCountries.length > 0) { if (activeCountries.includes(DEST_TO_COUNTRY_MAP[v.trim()])) valMap[v] = (valMap[v] || 0) + 1; } else valMap[v] = (valMap[v] || 0) + 1; };
+                        if (Array.isArray(val)) val.forEach(processVal); else processVal(val);
+                    });
+                    const sortedItems = Object.entries(valMap).sort((a,b) => b[1] - a[1]);
+                    if (sortedItems.length > 0) { groupedOptions.push({ category: FIELD_LABELS[f] || f, items: sortedItems.map(v => ({ text: `${v[0]}${f.includes('month') ? '月' : f.includes('duration') ? '天' : ''}`, value: String(v[0]), field: f, originalText: String(v[0]) })) }); }
+                });
+                groupedOptions.forEach(g => g.items.push({ text: "✨ 都可以", value: "SKIP", field: g.items[0].field }));
+                step.groupedOptions = groupedOptions;
+            } else {
+                const opts = step.options.map(o => ({ ...o, field: step.field.split(",")[0] }));
+                opts.push({ text: "✨ 都可以", value: "SKIP", field: step.field.split(",")[0] });
+                step.groupedOptions = [{ category: "推薦偏好", items: opts }];
+            }
+            addMessage('bot', step.msg); renderOptions(key, step.groupedOptions); showSearch(step.groupedOptions);
+        }
+
+        function showSearch(groups) { const total = groups.reduce((acc, g) => acc + g.items.length, 0); const search = document.getElementById('option-search-container'); if (total > 12) { search.classList.remove('hidden'); document.getElementById('option-search-input').oninput = (e) => filterOptions(e.target.value); } else search.classList.add('hidden'); }
+        function filterOptions(keyword) { const step = questionFlow[currentStepKey]; if (!step || !step.groupedOptions) return; const filteredGroups = step.groupedOptions.map(group => ({ category: group.category, items: group.items.filter(o => o.text.includes(keyword) || (o.originalText && o.originalText.includes(keyword)) || o.value === "SKIP") })).filter(group => group.items.length > 0); renderOptions(currentStepKey, filteredGroups); }
+
+        function renderOptions(key, groupedData = null) {
+            const step = (key === 'intro_guide' || key === 'final_step' || key === 'zero_result_guide') ? { isMulti: false } : questionFlow[key];
+            const groupDiv = document.getElementById('chat-options-groups'); const backContainer = document.getElementById('back-action-container'); const confirmContainer = document.getElementById('confirm-action-container');
+            groupDiv.innerHTML = ''; backContainer.innerHTML = ''; confirmContainer.innerHTML = '';
+            if (!groupedData) return;
+            groupedData.forEach(group => {
+                const wrapper = document.createElement('div'); const label = document.createElement('div');
+                label.className = "text-[10px] font-bold text-gray-400 mb-1 pl-1"; label.innerText = `● ${group.category}`;
+                wrapper.appendChild(label); const row = document.createElement('div'); row.className = "group-row";
+                group.items.forEach(o => {
+                    const btn = document.createElement('button'); const isSel = selectedValues.some(sv => sv.value === o.value && sv.field === o.field);
+                    btn.className = `btn-option ${isSel ? 'selected' : ''}`; btn.innerText = o.text;
+                    btn.onclick = () => { if (step && step.isMulti && o.value !== "SKIP") { if (isSel) selectedValues = selectedValues.filter(sv => !(sv.value === o.value && sv.field === o.field)); else selectedValues.push({ field: o.field, value: o.value, text: o.text }); renderOptions(key, groupedData); } else { if (key === 'intro_guide') handleIntroChoice(o); else if (key === 'final_step') handleFinalChoice(o); else if (key === 'zero_result_guide') handleZeroResultChoice(o); else selectSingle(key, o); } };
+                    row.appendChild(btn);
+                });
+                wrapper.appendChild(row); groupDiv.appendChild(wrapper);
+            });
+            if (step && step.isMulti && selectedValues.length > 0) { const c = document.createElement('button'); c.className = "btn-action-primary shadow-lg w-full py-2"; c.innerText = "確認選擇 ➔"; c.onclick = () => confirmMulti(key); confirmContainer.appendChild(c); }
+            if (historyStack.length > 0) { const b = document.createElement('button'); b.className = "btn-action-secondary"; b.innerText = "⬅️ 返回"; b.onclick = goBack; backContainer.appendChild(b); }
+        }
+
+        function selectSingle(key, opt) { const oldFilters = JSON.parse(JSON.stringify(filters)); const step = questionFlow[key]; filters[key] = (opt.value !== "SKIP") ? [{ field: opt.field, value: opt.value }] : []; addMessage('user', opt.text); historyStack.push({ key: key, filters: oldFilters }); const count = updateWall(); if (count === 0) showZeroResultDialog(); else if (step.next === 'end') showFinalQuestion(); else setTimeout(() => runStep(step.next), 400); }
+        function confirmMulti(key) { const oldFilters = JSON.parse(JSON.stringify(filters)); const step = questionFlow[key]; filters[key] = selectedValues.map(sv => ({ field: sv.field, value: sv.value })); addMessage('user', selectedValues.map(sv => sv.text).join(", ")); historyStack.push({ key: key, filters: oldFilters }); const count = updateWall(); selectedValues = []; if (count === 0) showZeroResultDialog(); else if (step.next === 'end') showFinalQuestion(); else setTimeout(() => runStep(step.next), 400); }
+
+        function showZeroResultDialog() { currentStepKey = 'zero_result_guide'; addMessage('bot', "很抱歉沒有符合您的行程🥲返回上一題試試看吧～"); const opts = [{ text: "回上一題調整", value: "BACK", field: "internal" }, { text: "重新開始規劃", value: "RESTART", field: "internal" }]; renderOptions('zero_result_guide', [{ category: "協助引導", items: opts }]); }
+        function handleZeroResultChoice(opt) { if (opt.value === "BACK") goBack(); else resetFilters(); }
+
+        function showFinalQuestion() {
+            currentStepKey = 'final_step'; addMessage('bot', "好的！關於這次行程還有沒有什麼想法呢？");
+            const unused = ALL_FIELDS.filter(f => !usedFields.has(f)); const finalOptions = unused.map(f => ({ text: FIELD_LABELS[f] || f, value: f, field: "internal" }));
+            finalOptions.unshift({ text: "沒想法，先看這些", value: "DONE", field: "internal" }); renderOptions('final_step', [{ category: "更多偏好", items: finalOptions }]);
+        }
+
+        function handleFinalChoice(opt) {
+            if (opt.value === "DONE") {
+                addMessage('user', "沒想法，先看這些"); addMessage('bot', "沒問題！已為您客製化精選行程。祝您有段愉快的旅程！✨");
+                document.getElementById('chat-options-groups').innerHTML = `<button onclick="openCouponModal()" class="px-10 py-4 bg-[#FABE00] rounded-full font-black shadow-lg hover:scale-105 transition flex items-center gap-2">🎁 領取折扣碼</button>`;
+                setTimeout(() => { if (!isCouponClaimed) openCouponModal(); }, 5000);
+            } else {
+                addMessage('user', `我想設定「${opt.text}」`); questionFlow['dynamic_'+opt.value] = { msg: `針對「${opt.text}」，您的具體偏好是？`, field: opt.value, isMulti: true, next: 'end' }; runStep('dynamic_'+opt.value);
+            }
+        }
+
+        function openCouponModal() { document.getElementById('coupon-modal').classList.remove('hidden'); drawCouponIcon(); }
+
+        /** 折扣碼複製與置頂邏輯 **/
+        function copyCoupon() {
+            const code = "AY2025";
+            const el = document.createElement('textarea'); el.value = code;
+            document.body.appendChild(el); el.select(); document.execCommand('copy'); document.body.removeChild(el);
+            
+            isCouponClaimed = true;
+            addMessage('bot', "🎉 折扣碼 <b>AY2025</b> 已複製！結帳時貼上即可現折 $500！");
+            
+            // 顯示置頂區域
+            document.getElementById('pinned-coupon').classList.remove('hidden');
+            
+            const btn = document.querySelector('.btn-claim');
+            const originalText = btn.innerText;
+            btn.innerText = "✅ 已複製"; btn.style.backgroundColor = "#4CAF50";
+            
+            setTimeout(() => { closeModal(); btn.innerText = originalText; btn.style.backgroundColor = ""; }, 1000);
+        }
+
+        function togglePinnedCoupon() {
+            const pinned = document.getElementById('pinned-coupon');
+            const icon = document.getElementById('pinned-toggle-icon');
+            pinned.classList.toggle('expanded');
+            icon.innerText = pinned.classList.contains('expanded') ? '▲' : '▼';
+        }
+
+        function updateWall() {
+            const list = getFilteredList(); const matchedIds = new Set(list.map(m => m.id));
+            travelData.forEach(p => { const node = productNodes[p.id]; if (matchedIds.has(p.id)) node.classList.remove('card-hidden'); else node.classList.add('card-hidden'); });
+            document.getElementById('active-count').innerText = list.length; return list.length;
+        }
+
+        function getFilteredList() {
+            const stepFilterLists = Object.values(filters); if (stepFilterLists.length === 0) return travelData;
+            return travelData.filter(p => {
+                return stepFilterLists.every(fList => {
+                    if (fList.length === 0) return true;
+                    return fList.some(fObj => {
+                        const { field, value } = fObj; const pVals = p[field];
+                        if (field === "duration") { const d = pVals[0] || 0; if (value.includes("1-5") || value === "short") return d >= 1 && d <= 5; if (value.includes("6-9") || value === "medium") return d >= 6 && d <= 9; if (value.includes("10+") || value === "long") return d >= 10; return d === (parseInt(String(value).replace(/[^\d]/g, "")) || 0); }
+                        if (field === "price") { let uLimit = 0; if (String(value).includes('萬')) uLimit = (parseInt(String(value).replace(/[^\d]/g, "")) || 0) * 10000; else uLimit = parseInt(String(value).replace(/[^\d]/g, "")) || 0; return pVals.some(pv => pv > 0 && pv <= uLimit); }
+                        if (field === "isFormed") return p[field] === (String(value).toUpperCase() === "Y" || String(value).toLowerCase() === "true");
+                        const pStrVals = Array.isArray(pVals) ? pVals.map(v => String(v).toLowerCase()) : [String(pVals).toLowerCase()]; return pStrVals.includes(String(value).toLowerCase());
+                    });
+                });
+            });
+        }
+
+        function resetFilters() { filters = {}; historyStack = []; selectedValues = []; usedFields = new Set(); document.getElementById('chat-history').innerHTML = ''; updateWall(); startIntroduction(); }
+        function goBack() { const last = historyStack.pop(); if (!last) return; filters = last.filters; selectedValues = []; addMessage('bot', "好的，回到上一步。"); updateWall(); if (last.key === 'intro_guide') startIntroduction(); else runStep(last.key); }
+
+        function addMessage(s, t) { 
+            const h = document.getElementById('chat-history'); const d = document.createElement('div'); 
+            d.className = `msg-bubble ${s === 'bot' ? 'msg-bot' : 'msg-user'}`; d.innerHTML = t; h.appendChild(d); h.scrollTop = h.scrollHeight; 
+        }
+
+        function drawCouponIcon() {
+            const canvas = document.getElementById('coupon-canvas'); const ctx = canvas.getContext('2d');
+            const dpr = window.devicePixelRatio || 1; canvas.width = 80 * dpr; canvas.height = 80 * dpr; ctx.scale(dpr, dpr);
+            ctx.fillStyle = '#FFF0A3'; ctx.beginPath(); ctx.arc(40, 40, 40, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#D32F2F'; ctx.fillRect(25, 35, 30, 25); ctx.fillStyle = '#FABE00'; ctx.fillRect(37, 35, 6, 25); ctx.fillRect(25, 44, 30, 6);
+            ctx.beginPath(); ctx.ellipse(32, 30, 8, 4, -Math.PI/6, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(48, 30, 8, 4, Math.PI/6, 0, Math.PI * 2); ctx.fill();
+        }
+        function closeModal() { document.getElementById('coupon-modal').classList.add('hidden'); }
+
+        window.onload = () => { 
+            init(); 
+            setTimeout(() => { if(!isCouponClaimed && document.getElementById('coupon-modal').classList.contains('hidden')) { openCouponModal(); } }, 30000); 
+        };
+    </script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
